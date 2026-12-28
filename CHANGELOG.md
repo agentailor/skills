@@ -4,6 +4,11 @@ Changes to each skill, newest first. Skills are versioned separately; the [READM
 
 ## agent-eval-cases
 
+### 1.1.1 — 2026-12-28
+
+- `SKILL.md` is about a third shorter: repetition between the steps and the anti-patterns is gone, and the reasoning behind repeats moved to `references/grading.md`. No rule changed.
+- `references/grading.md`: the judge grader code is now a list of the decisions it held, and the human-grader example is shorter.
+
 ### 1.1.0 — 2026-12-28
 
 - New guidance for adopting an eval framework: map cases, graders, repeats and reports onto it instead of building a harness around it. In step 0, and in full in `references/vocabulary.md`.

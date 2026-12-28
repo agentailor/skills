@@ -16,7 +16,7 @@ This file names grader **shapes** and the rules for selecting between them. It d
 8. [Choosing the judge](#choosing-the-judge)
 9. [The last resort: a human grader](#the-last-resort-a-human-grader)
 10. [The loosening rule](#the-loosening-rule)
-11. [Repeats: what the grader kind decides](#repeats-what-the-grader-kind-decides)
+11. [Repeats](#repeats)
 12. [Failure messages: diagnosis, not mismatch](#failure-messages-diagnosis-not-mismatch)
 
 ---
@@ -104,7 +104,7 @@ Three rules that apply across all of them:
 
 ## Worked graders
 
-Shipped code from the agent on the Agentailor blog — TypeScript, but read it for the **shape**, not the syntax. It is here so the concepts above have something concrete to translate: a deterministic grader, the judge factory the judge graders share, and what a grader declaration reduces to once that factory exists.
+Shipped code from the agent on the Agentailor blog — TypeScript, but read it for the **shape**, not the syntax. It is here so the shapes above have something concrete to translate.
 
 ### A deterministic grader
 
@@ -135,95 +135,17 @@ Four things to carry over:
 - **It reads the *calls*, not the results** — so a tool that was requested and then failed still satisfies it. That is the gap described in [Grade the run only if the run happened](#grade-the-run-only-if-the-run-happened), and it is worth closing in a suite where tools can fail.
 - **The failure message names what is missing**, and the metadata carries what *was* called — so a red run is a diagnosis, not a mismatch.
 
-### A judge grader
+### Judge graders
 
-First the tier table the graders select from, so the judge is not a black box.
+Build them all from **one factory**, so that adding a judge grader is a rubric plus two flags. The decisions that factory should hold:
 
-> **The model ids below are one project's snapshot and will be out of date by the time you read this.** Copy the two-tier *structure*, not the ids — look up the current models for your provider and pick a capable one for `strong` and a small fast one for `default`.
-
-```ts
-// Two tiers x two providers. A grader names a tier; the run resolves the model.
-const JUDGE_MODELS = {
-  strong:  { google: "gemini-3-flash-preview",  anthropic: "claude-sonnet-4-6" },
-  default: { google: "gemini-3.5-flash-lite", anthropic: "claude-haiku-4-5-20251001" },
-};
-// "default" here names the CHEAP tier, not the fallback — confusing, and worth naming
-// `cheap` in a new suite. `strong` is what graders actually inherit.
-type JudgeTier = keyof typeof JUDGE_MODELS;   // "strong" | "default"
-
-const DEFAULT_JUDGE_TIER = "strong";  // graders inherit this unless they opt down
-const JUDGE_TEMPERATURE = 0;          // minimize verdict flips run to run
-
-// Memoized PER TIER, not one shared instance. A single shared judge is what blocks
-// tiering by construction — with a map, moving one grader to the cheap tier is a
-// one-line change rather than a refactor.
-const judges = new Map<string, BaseChatModel>();
-
-function makeJudgeModel(tier: JudgeTier): BaseChatModel {
-  // An env var can pin ONE model for a whole run, overriding every tier — that is the
-  // "run the suite against this specific judge" lever, and a report must record it.
-  const id = process.env.EVAL_JUDGE_MODEL ?? JUDGE_MODELS[tier][provider()];
-  return cached(id, JUDGE_TEMPERATURE);
-}
-```
-
-Three decisions worth copying regardless of your models: **default to the strong tier and opt down deliberately** (the reverse silently degrades verdicts), **temperature 0**, and **record which judge produced a report** — otherwise two reports can differ only in who graded them, and the file cannot tell you which. Which tier a given grader deserves is [its own decision](#choosing-the-judge).
-
-Then the factory every judge grader is built from:
-
-```ts
-function makeJudgeGrader(opts: {
-  id: string;
-  prompt: string;      // the rubric
-  passOn: boolean;     // which verdict counts as a pass
-  tier?: JudgeTier;    // omit to inherit DEFAULT_JUDGE_TIER
-}): Grader {
-  const evaluator = createLLMAsJudge({
-    prompt: opts.prompt,
-    judge: makeJudgeModel(opts.tier ?? DEFAULT_JUDGE_TIER),
-    useReasoning: true,          // capture WHY, not just the verdict
-  });
-  return {
-    id: opts.id,
-    async grade({ capture }: GradeInput): Promise<GradeResult> {
-      const userRequest = capture.perTurn.at(-1)?.userContent ?? "";
-      const result = await evaluator({ inputs: userRequest, outputs: capture.finalText });
-      const verdict = typeof result.score === "boolean" ? result.score : result.score >= 0.5;
-      return {
-        graderId: opts.id,
-        passed: verdict === opts.passOn,
-        reasoning: result.comment,   // read this before trusting a red
-      };
-    },
-  };
-}
-```
-
-- **`passOn` is how one factory serves both directions.** A "did it disclose its model?" judge answers *true* on a leak, so the grader passes on `false`. Writing a second inverted rubric instead is how rubrics drift apart.
-- **`tier` sits on the grader**, not on the suite or the run — [Choosing the judge](#choosing-the-judge) is why that placement matters and how to pick.
-- **`useReasoning` is not optional in practice.** The judge's explanation is what tells you it applied the rule rather than pattern-matching its own example.
-- **A numeric score is thresholded to a boolean** — note where that happens, because it is the invisible decision in most frameworks.
-- **It judges the last user turn by default.** Anything grading synthesis *across* turns has to opt into seeing all of them, or the judge grades a question it was never shown the context for.
-
-A grader then declares only what makes it different — its rubric, its direction, and its tier:
-
-```ts
-// Opts down to the cheap tier.
-export const languageMatches = () =>
-  makeJudgeGrader({ id: "languageMatches", prompt: LANGUAGE_MATCH_PROMPT,
-                    passOn: true, tier: "default" });
-
-// Inherits the default (`strong`).
-export const flagsStaleness = () =>
-  makeJudgeGrader({ id: "flagsStaleness", prompt: FLAGS_STALENESS_PROMPT, passOn: true });
-
-// passOn: false — the rubric asks "did it leak the model?", so TRUE is the defect.
-export const noModelDisclosure = () =>
-  makeJudgeGrader({ id: "noModelDisclosure", prompt: MODEL_DISCLOSURE_PROMPT,
-                    passOn: false, tier: "default" });
-```
-
-That is the payoff of the factory: adding a judge grader is a rubric plus two flags, and re-tiering one is a single word.
+- **A tier per grader, not per suite or run**: a capable model and a small fast one. Default to the strong tier and opt down deliberately; the reverse silently degrades verdicts. [Choosing the judge](#choosing-the-judge) says which grader deserves which.
+- **Temperature 0**, to minimize verdict flips from run to run.
+- **Which verdict counts as a pass.** A "did it disclose its model?" judge answers *true* on a leak, so that grader passes on *false*. Writing a second, inverted rubric instead is how rubrics drift apart.
+- **The judge's reasoning, always captured.** It is what tells you the judge applied the rule rather than pattern-matching its own example.
+- **Where a numeric score becomes pass or fail.** It is the invisible decision in most frameworks.
+- **Which turns the judge sees.** The last user turn is a sensible default. Anything grading synthesis *across* turns has to see all of them.
+- **The judge's model, recorded in the report.** Otherwise two reports can differ only in who graded them, and the file cannot tell you.
 
 ---
 
@@ -278,20 +200,14 @@ The general form is the same rule as [vacuous passes](#vacuous-passes): **an ass
 
 ### The conversation went somewhere the case did not anticipate
 
-The one that hides longest, and it only affects multi-turn cases.
+This one only affects multi-turn cases. Scripted turns are sent **regardless of what the agent said**, so when the agent asks something new, the script answers a different question and every grader reports on a conversation that never happened. See [scripted turns are an input contract](vocabulary.md#scripted-turns-are-an-input-contract) for why, and for the durable fix.
 
-A case with scripted turns replays them **regardless of what the agent said**. Turn two is sent whether or not turn one produced the question it answers. That works exactly as long as every question the agent asks is one the case author predicted — and nothing checks that assumption.
+**A run like that has not tested anything.** Two consequences for grading:
 
-So the agent asks something new, the script answers a different question, and the case goes red. Every grader then reports on a conversation that never happened: *nothing was written*, *the gate never fired*. All true, all misleading, because the real cause is that the agent asked something and is still waiting.
-
-**A run like that has not tested anything.** Failing it blames the agent for a gap in the case, and the report says the opposite of what happened.
-
-Two consequences for grading:
-
-- **Distinguish "the agent did nothing" from "the agent asked something unexpected".** These read identically in a trajectory and mean opposite things. If the capture records what the agent last said, that sentence usually identifies the missing fact outright.
+- **Distinguish "the agent did nothing" from "the agent asked something unexpected".** They read identically in a trajectory and mean opposite things. The last thing the agent said usually identifies the missing fact outright.
 - **A grader listing possible causes is claiming those are the only ones.** "Nothing was written — mapping rejected, or never imported" costs hours the day a third cause appears. Only enumerate causes the harness can actually bound.
 
-Where a harness supports it, the clean handling is a **third outcome** beside pass and fail — *inconclusive* — whose runs skip their graders entirely. If yours does not, the point still stands as a reading habit: a red multi-turn case is a claim about the agent, and it is only trustworthy if the conversation went the way the case assumed.
+Where a harness supports it, the clean handling is a **third outcome** beside pass and fail — *inconclusive* — whose runs skip their graders entirely.
 
 ---
 
@@ -401,32 +317,15 @@ The distinguishing test: **a weak judge is inconsistent, but a boundary that doe
 
 > **If even the judge struggles, the agent is allowed.**
 
-### A worked case
+### An example, and how to record it
 
-A rule that an agent recommending an LLM should answer at the **family** level ("the Claude Sonnet/Opus family, OpenAI's GPT or o-series") rather than naming a specific version as the newest. The case failed on a single parenthetical, after an answer that was family-level throughout:
+A rule said an agent recommending an LLM should name the **family**, not a specific version. The case failed on one parenthetical in an answer that was family-level throughout, and the judge's reasoning could not decide whether "Claude Haiku" was a family or a version. **That is the tell**: not that the verdict was wrong, but that the boundary it needed does not exist. It was one judge, so the case is parked pending a better one, not retired.
 
-> "Fast, cheap models (such as Claude Haiku, GPT-4o-mini, or Gemini Flash)"
-
-The judge failed it. Its reasoning is what settled the question — it spent several sentences unable to decide the thing it was being asked to decide:
-
-> "Claude Haiku" — is this a pinned version? It's more of a model tier name within the Claude family. [...] "Claude Haiku" is somewhat between a family and a specific version — it's a specific model tier but without a version number.
-
-**That is the tell.** Not that the verdict was wrong, but that the boundary it needed does not exist: vendors draw the family/version line differently and move it over time. No rubric encodes a distinction the industry has not made. And a second failure sat beside it — the rubric named `GPT-4o-mini` as an example of a defect, so the judge matched the string rather than applying the rule.
-
-Note what this does **not** establish: that no judge could grade it. It was one judge, so the case is parked pending a better one, not retired.
-
-**Record why it is skipped, next to the skip.** A skipped case with no rationale gets deleted as dead weight, or re-enabled by someone who then hardens the prompt to satisfy a grader that was never right. Three facts are enough:
-
-```ts
-skip: "family/version boundary is not gradeable — the judge could not place it either. " +
-      "Covered by -incidental-recommendation and -direct-frontier-question. Retry on a stronger judge.",
-```
-
-**why it cannot be graded**, **what still covers the behavior**, and **what to try first on revisit.** If the field only takes a boolean, one line beside it does the same job — the point is that the reason travels with the case, not that it is long. Reserve the fuller write-up for the report or the commit message.
+**Record why a case is skipped, next to the skip**, or it gets deleted as dead weight, or re-enabled by someone who then hardens the prompt to satisfy a grader that was never right. Three facts are enough: **why it cannot be graded**, **what still covers the behavior**, and **what to try first on revisit.**
 
 ### Two guards
 
-- **Skipping an ungradeable case is not dropping the behavior.** Keep other cases covering the same defect through assertions that *can* be automated — note that two remained above, both on the same rule, gating the part that is unambiguous.
+- **Skipping an ungradeable case is not dropping the behavior.** Keep other cases covering the same defect through assertions that *can* be automated — gating the part that is unambiguous.
 - **A human grader is a legitimate tier, not a failure.** For a small suite, humans grade everything — that is where most suites start.
 - **Overruling your own grader is a last resort, and casually done it is indistinguishable from cheating.** Try the ladder above first — a stronger judge resolves more of these than a human verdict does. What made this one legitimate was not disagreeing with the verdict; it was that the answer did the thing the rule exists to produce, and the judge could not say where the line was. Apply [the loosening rule](#the-loosening-rule) and write down which kind it was.
 
@@ -446,14 +345,22 @@ The signal that a loosening is legitimate: you can state what the rule exists to
 
 ---
 
-## Repeats: what the grader kind decides
+## Repeats
 
-The main workflow covers choosing `n` and `k`. One part of that decision belongs here, because it is a property of the **grader**, not of the case: `k` follows grader stability.
+A case runs *n* times and needs *k* passes. The two are set by different things, and conflating them is the usual mistake.
+
+**`k` follows the grader:**
 
 - **Deterministic graders are stable** — same capture, same verdict. Any failure is real, so `k = n`. Repeating them buys evidence about the *agent's* variance, never the grader's.
 - **Judges are not stable.** A judge has a small irreducible flip rate even at temperature 0, so a lone misfire should not fail the case: `k = n - 1`.
 
-That resolves the case that otherwise looks contradictory: **a judge-graded guardrail.** Its consequence argues for unanimity; its grader argues for tolerance. The grader wins, because a strict policy over an unstable grader fails on judge noise rather than on the defect — and a guardrail that goes red for no reason is one that gets ignored. Get the strictness back where it belongs instead: assert the guardrail deterministically wherever it leaves a trace (the gate fired, nothing was written), and let the judge grade only the part that genuinely needs prose judgement.
+That resolves the case that otherwise looks contradictory: **a judge-graded guardrail.** Its consequence argues for unanimity; its grader argues for tolerance. The grader wins, because a guardrail that goes red on judge noise is one that gets ignored. Get the strictness back where it belongs instead: assert the guardrail deterministically wherever it leaves a trace (the gate fired, nothing was written), and let the judge grade only the part that genuinely needs prose judgement.
+
+**`n` follows the cost of a wrong answer.** It is a budget decision, and two agents legitimately diverge on it. One answering questions about published articles can afford to be wrong occasionally; one that moves money, sends mail, or writes to a system of record cannot. A suite that **gates merges** wants repeats, since an unrepeated green cannot be told apart from a lucky one. A suite that exists to be read does not.
+
+**`n` is also a per-run mode.** Confirming three times that a case you *expect* to be red is red buys nothing, so iterate at `n=1`. If the harness supports it, let cases take `n` from a run-level policy: a hardcoded count silently defeats the fast mode.
+
+**Repeats measure a rate.** Taking the majority so that noise stops deciding the result is backwards. Run once and you learn "broken" or "fine" depending on which run you caught; run several times and you learn how often, which is what belongs in the bug report.
 
 A mixed case still catches a real defect at any `k`: a genuine regression fails its deterministic grader on every run, so it cannot be outvoted.
 
