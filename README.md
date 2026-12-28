@@ -62,6 +62,8 @@ Each skill is a directory with a `SKILL.md` following the [AgentSkills spec](htt
 ---
 name: skill-name          # lowercase, hyphens only, max 64 chars; matches the directory name
 description: What this skill does and when to use it.   # max 1024 chars — this is the trigger
+metadata:
+  version: "1.0.0"      # quoted; see Versioning
 ---
 ```
 
@@ -81,6 +83,20 @@ We deliberately keep skills:
 - **Framework-independent where the idea allows** — a good tool-design principle holds whether you use MCP, LangChain, or raw function calling. (Some skills are legitimately framework-specific; that's fine when the pattern itself is.)
 - **Language-neutral where the idea allows** — the same design thinking maps onto TypeScript, Python, and beyond.
 - **Behavior-first** — they describe what an agent should do, not how one library does it.
+
+---
+
+## Versioning
+
+Each skill has its own version, in `metadata.version` of its `SKILL.md`. What changed in each one is in the [changelog](CHANGELOG.md).
+
+| Bump | When |
+|------|------|
+| **Patch** | Wording or clarity; no rule changed. |
+| **Minor** | A rule, checklist item or reference added or changed. |
+| **Major** | The skill is reorganized, or guidance is reversed or removed. |
+
+A change to a skill updates its version and the changelog in the same pull request. A new skill starts at `1.0.0`.
 
 ---
 

@@ -1,6 +1,8 @@
 ---
 name: agent-memory-design
 description: Design long-term memory for AI agents — framework-, language- and store-agnostic. Use when deciding what an agent should remember across conversations (and what it must not), designing memory tools (save, recall, forget), deciding whether memory writes need human approval, choosing how memories reach the model or where they are stored, reviewing an existing memory design, or debugging an agent that forgets a user's preferences, fills its memory with the wrong things, or applies a memory where it doesn't belong. Also covers memory as a prompt-injection surface.
+metadata:
+  version: "1.0.0"
 ---
 
 # Agent Memory Design
