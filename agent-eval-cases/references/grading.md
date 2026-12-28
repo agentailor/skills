@@ -129,7 +129,7 @@ export function toolCalled(...tools: string[]): Grader {
 
 Four things to carry over:
 
-- **The whole interface is capture in, verdict out.** Here no framework types cross that line, which is what keeps the eval library swappable — worth doing in a home-made harness, and unnecessary in a project that has committed to a framework's own evaluators.
+- **The whole interface is capture in, verdict out.** Here no framework types cross that line, which is what keeps the eval library swappable — worth doing in a home-made harness, and unnecessary in a project that has committed to a framework's own evaluators. There, write each shape directly as one of the framework's evaluators, with its parameters as fields. See [Adopting a framework](vocabulary.md#adopting-a-framework).
 - **The id encodes the arguments** (`toolCalled(run_sql)`), so a report says which assertion failed without opening the case.
 - **It reads `t.name` only** — names, never arguments. That is the atomicity rule applied: the name is an identifier, the arguments may not be.
 - **It reads the *calls*, not the results** — so a tool that was requested and then failed still satisfies it. That is the gap described in [Grade the run only if the run happened](#grade-the-run-only-if-the-run-happened), and it is worth closing in a suite where tools can fail.

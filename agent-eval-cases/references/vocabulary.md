@@ -8,11 +8,12 @@ The concepts in this skill are stable across eval frameworks. The names are not.
 2. ["Eval" names two different exercises](#eval-names-two-different-exercises)
 3. [Two differences that change how you write a case](#two-differences-that-change-how-you-write-a-case)
 4. [Writing into an existing suite](#writing-into-an-existing-suite)
-5. [What a case can assert is bounded by what the harness captured](#what-a-case-can-assert-is-bounded-by-what-the-harness-captured)
-6. [The prod/eval message rule](#the-prodeval-message-rule)
-7. [A neutral case shape](#a-neutral-case-shape)
-8. [Worked cases](#a-single-turn-case)
-9. [Scripted turns are an input contract](#scripted-turns-are-an-input-contract)
+5. [Adopting a framework](#adopting-a-framework)
+6. [What a case can assert is bounded by what the harness captured](#what-a-case-can-assert-is-bounded-by-what-the-harness-captured)
+7. [The prod/eval message rule](#the-prodeval-message-rule)
+8. [A neutral case shape](#a-neutral-case-shape)
+9. [Worked cases](#a-single-turn-case)
+10. [Scripted turns are an input contract](#scripted-turns-are-an-input-contract)
 
 ---
 
@@ -112,6 +113,32 @@ Two design notes worth *mentioning* if the suite lacks them — as observations,
 
 - **A case wants a description saying why it exists.** Not decoration: months later it is the only thing that explains why a red run matters, and it is what tells a reader whether to fix the agent or delete the case. This one applies everywhere.
 - **A single place cases get their graders from** keeps the eval library swappable — adopting or dropping one later means writing adapters behind that surface rather than rewriting every case. **Only raise this where it would actually pay.** In a home-made harness, or a suite likely to outlive its current library, it is a cheap seam early and expensive to retrofit. In a project committed to a framework's own eval tooling, it is an abstraction over something nobody plans to replace — more code, no benefit. Adopting a framework wholesale is a legitimate decision, not an oversight to correct.
+
+---
+
+## Adopting a framework
+
+When there is no suite yet and the builder has chosen a framework, there are no neighbours to match. The risk is the opposite one: using the framework only as a loop, and building this skill's concepts as a second harness inside it. The suite works, but its cases aren't data, its reports show ids instead of tasks, and every new check means editing code.
+
+Read the framework's docs on cases, evaluators, repeats and reports first. Then give each concept a home in it:
+
+| Concept here | Where it goes | The rebuild to avoid |
+| --- | --- | --- |
+| Turns, starting state, approval answers | The case's input, typed and serializable | The input is an id, and the real case lives in a list of your own |
+| Description, defect class | The case's metadata or tags | A separate case type that holds them |
+| Capture | What the task returns, or the trace the framework records | A capture that nothing outside your own graders can read |
+| Grader catalog | One evaluator per check, taking parameters: `GateFired(tool)`, `StateIs(id, status)` | One evaluator that looks up the case and runs its own block of checks |
+| Expected value | The framework's expected field, or an evaluator's parameter | A constant inside a check |
+| Repeats (`n`) | Its repeat option, and its grouping of repeated runs | Grouping runs by parsing their names |
+| Pass bar (`k`) | Its threshold if it has one, else a few lines over its grouped results | A results format of your own |
+| Errors and timeouts | Its timeout and its record of failed runs | Catching errors inside the task, so a crash looks like an answer |
+| Baseline against candidate | Its comparison report or experiment store | A comparison table written by hand |
+
+**A quick test:** save the cases to a file and load them back, if the framework supports it. If what comes back can't be run or read without your own code, the cases are not in the framework. Starting state and approval answers survive this when they are written as data ("these three issues", "deny issue 1") that the task turns into a store and an approver.
+
+**Some parts are yours whatever the framework**, and building them is not a rebuild: the stand-in store a write lands in, the approver that answers a gate, and the evaluators that check state afterwards. Few frameworks ship these.
+
+**Leave automatic retries of a run off.** A framework that reruns a failed task until it passes turns a flaky failure into a green. Retrying a rate-limited model call inside the run is fine: that is the network, not the agent.
 
 ---
 

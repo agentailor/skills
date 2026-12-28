@@ -7,9 +7,9 @@ Most eval advice assumes you already know what to test. This file assumes the op
 ## Table of Contents
 
 1. [If you are an agent running this for someone](#if-you-are-an-agent-running-this-for-someone)
-2. [Source 1 — Production traces](#source-1-production-traces)
-3. [Source 2 — The builder's own use](#source-2-the-builders-own-use)
-4. [Source 3 — Someone who knows the domain](#source-3-someone-who-knows-the-domain)
+2. [Source 1 — Production traces](#source-1--production-traces)
+3. [Source 2 — The builder's own use](#source-2--the-builders-own-use)
+4. [Source 3 — Someone who knows the domain](#source-3--someone-who-knows-the-domain)
 5. [The silent-failure question](#the-silent-failure-question)
 6. [Triage: what each answer becomes](#triage-what-each-answer-becomes)
 7. [When there is nothing to go on](#when-there-is-nothing-to-go-on)
@@ -47,6 +47,14 @@ Read for **repeating patterns**, not individual bad answers:
 ### The two rules that make trace-sourcing work
 
 **The pattern is the finding; the case is a minimized rewrite of it.** Do not replay a transcript. Find the smallest prompt that reproduces the pattern. A sprawling real conversation makes a slow, fragile case that fails for six possible reasons; a one-line reproduction fails for one.
+
+**Minimized means it still fails.** Run the smaller case on the agent that produced the failure, several times if the failure was occasional. If it never fails, you cut the cause, not the noise. Put things back until it does. What usually has to stay:
+
+- **The earlier turns**, when the mistake was about something said before. "The agent reused a total from its previous answer" cannot happen in a one-question case.
+- **The size**, when the mistake needs a long input or output. An agent that mistakes its table's row numbers for record ids needs a list long enough to draw a table. A capped page needs more records than the largest page the tool allows, or the agent just fetches them all.
+- **The tempting wrong answer.** If the agent called the wrong record "urgent", the data needs a record that really is urgent.
+
+If you can't get it to fail again, say so. Keep the case marked as **not reproduced**, not as a guard.
 
 **Your diagnosis of the trace is a hypothesis, not the defect.** This is where trace-sourcing goes wrong most often. Two patterns can look like one problem and turn out to be two — or turn out to be the inverse of what you assumed. Write the case so it can prove your diagnosis wrong; that is the whole point of running it red before fixing anything (see [first-run.md](first-run.md)).
 
