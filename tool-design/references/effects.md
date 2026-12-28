@@ -2,8 +2,6 @@
 
 A read tool called twice wastes tokens. A tool that sends, pays, deletes or notifies, called twice, does it twice. This file covers how to make the second call harmless, and what to tell the agent when you can't know whether the first one worked.
 
-Lines marked *Advice* are reasoned, not yet proven in production. The rest is in use in a production agent or follows directly from how repeats happen.
-
 ## Contents
 
 - [Which tools need this](#which-tools-need-this)
@@ -44,8 +42,8 @@ A guard keyed on the tool call id catches every replay and **no** second call. I
 | The effect is | Do |
 | --- | --- |
 | A call to an API that accepts an idempotency key | Claim the key in your database, then call the API with that same key. A retry sends the same key and the same content. Check how long the API remembers keys |
-| A write to your own database | *Advice:* save the key in the same transaction as the write, under a unique constraint. Both happen or neither does |
-| A call to an API with no key (many email and text providers) | *Advice:* claim the key first, then act, then record `sent`, `failed` or `unknown`. Never resend an `unknown` automatically: a person checks with the provider and settles it |
+| A write to your own database | Save the key in the same transaction as the write, under a unique constraint. Both happen or neither does |
+| A call to an API with no key (many email and text providers) | Claim the key first, then act, then record `sent`, `failed` or `unknown`. Never resend an `unknown` automatically: a person checks with the provider and settles it |
 
 **Return the first result on a repeat**, so the agent sees the same outcome both times. Don't return an "already done" error: the agent may read it as a failure and look for another way.
 
@@ -53,7 +51,7 @@ A guard keyed on the tool call id catches every replay and **no** second call. I
 
 ## Steer the second call
 
-*Advice.* The agent decides whether to call again from the reply to the first call, so the reply has to settle it.
+The agent decides whether to call again from the reply to the first call, so the reply has to settle it.
 
 **Separate "failed" from "unknown".** They lead to opposite moves:
 
