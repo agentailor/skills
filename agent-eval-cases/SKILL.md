@@ -2,7 +2,7 @@
 name: agent-eval-cases
 description: Decide which AI agent behaviors are worth an eval case, then write those cases — harness-, framework-, and language-agnostic. Use when writing a first eval suite for an agent, adding cases to an existing one, reviewing eval cases or scorers someone else wrote, choosing between a deterministic check and an LLM judge, deciding how many times to repeat a case, or reading a red run and working out whether the agent or the grader is wrong. Also use when a tool or prompt change "needs an eval" and it is not clear what to actually test, or when an agent misbehaves in a way no unit test can catch. Covers cases, tasks, scorers, graders, evaluators, judges, and pass@k. Does not build eval harnesses — it detects one and asks before anything gets built.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Agent Eval Cases
@@ -42,6 +42,15 @@ A case needs something to run it on. Before writing any, find out what exists.
 | **Adopt a framework** | When the plumbing (trace parsing, batching, CI reporting, dashboards) becomes the bottleneck rather than the point. |
 
 **Never scaffold a harness without explicit confirmation.** Building one is a separate project with its own design decisions — what to capture, where it runs, how it resets. If the builder wants that, say so and get agreement first.
+
+**If they adopt a framework, map onto it; don't build a harness around it.** The concepts in this skill are things to find in the framework, not things to add beside it:
+
+- **The case's input is the real task, as data**: the prompt, the starting state, how approvals are answered. Not an id that points to a second list of cases.
+- **The capture is what the framework's task returns**, or the trace it records.
+- **Each check is a small, reusable evaluator** in the framework's own type. Not one evaluator that dispatches to per-case code.
+- **Repeats, timeouts, errors, comparisons and reports are the framework's.** Leave automatic retries of a run off: they hide the flaky failures repeats exist to show.
+
+Write your own only for what it lacks, usually a stand-in store, a scripted approver and checks on state. The full mapping is in [references/vocabulary.md](references/vocabulary.md#adopting-a-framework).
 
 > Hand-grading is not a lesser option to be talked out of. For a small agent it is the right answer, and it stays right for longer than people expect.
 
@@ -157,7 +166,7 @@ Writing the cases is not the end of the job. Most of a first suite's value shows
 **Before the run:**
 
 - **Write every case before fixing any of them** — not case, fix, case, fix. A case written after a fix is authored by someone who already believes that fix worked. And a fix applied mid-suite changes the system the remaining cases were measured against, so read the complete set of failures before acting on any one of them.
-- **Expect red, and check each red is red for the reason you claimed.** A case failing for an unrelated reason is not evidence of the defect it was written for. The bar is not that every case fails — it is that every assertion has been **shown capable of failing**, which a case guarding an already-fixed bug satisfies by having been observed before the fix.
+- **Expect red, and check each red is red for the reason you claimed.** A case failing for an unrelated reason is not evidence of the defect it was written for. The bar is not that every case fails — it is that every case has been **seen failing on an agent that has the defect**, which a case guarding an already-fixed bug satisfies by having been observed before the fix. A grader that fails on text you wrote yourself, or on an agent that does nothing, proves the grader works, not that the case reaches the defect.
 
 **Reading the run:**
 
@@ -177,6 +186,7 @@ The detail — including how to tell a legitimate grader fix from moving the goa
 - **A vacuous pass — a negative grader standing alone.** "Did not call tool X" passes when the agent errors, refuses, or answers from thin air — and passes hardest when it does *nothing at all*. Every negative assertion needs a positive one proving the work actually happened.
 - **A multi-turn case whose scripted turns assume what the agent will ask.** The script is sent regardless, so the day the agent asks something new the case answers a different question and every grader reports on a conversation that never happened. If making the agent more careful turns cases red, the cases are the suspect.
 - **Counting an unearned green as evidence.** The cases deserving most suspicion are the ones passing before anything was fixed — usually an escape hatch in the assertion rather than a healthy agent. Establish *why* one passed before it counts.
+- **A minimized case that lost the failure.** Cutting an observed failure down to one short prompt can remove what caused it: the earlier turn, the long list, the record that made the wrong answer possible. If the agent that failed passes the case, it is not a reproduction yet.
 - **A hand-typed expected value.** Derive it from the corpus the case actually runs against — computed from the seed for a fixture, read at run time against live data. A figure typed in by hand goes red the day the data moves, for a reason that has nothing to do with the agent; against a live corpus it will not survive the week.
 - **Acting on a red run unilaterally.** Editing the prompt, the tool, or the payload mid-suite moves the **baseline** every other case was written against — and those changes sit outside a request to write evals. Report what each red points at; let the builder decide.
 
@@ -199,4 +209,4 @@ The detail — including how to tell a legitimate grader fix from moving the goa
 - [references/elicitation.md](references/elicitation.md) — the interview: what to ask to surface observed failures from traces, the builder, or a domain expert; how to triage each answer; and what to do when there is nothing to go on.
 - [references/grading.md](references/grading.md) — picking graders: the atomicity rule, grader shapes and their failure modes, vacuous passes, rubric design, the human tier, and the rule for when loosening a grader is legitimate.
 - [references/first-run.md](references/first-run.md) — reading the first red run: interrogating greens, checking premises before building fixes, and telling a broken grader from a broken agent.
-- [references/vocabulary.md](references/vocabulary.md) — the five concepts every eval framework has and the names they go by; the behavioral/end-to-end split that the word "eval" hides; how to identify them in a harness you have not seen; how to write into an existing suite; and why what a case can assert is bounded by what the harness captured.
+- [references/vocabulary.md](references/vocabulary.md) — the five concepts every eval framework has and the names they go by; the behavioral/end-to-end split that the word "eval" hides; how to identify them in a harness you have not seen; how to write into an existing suite; how to map onto a framework you are adopting; and why what a case can assert is bounded by what the harness captured.

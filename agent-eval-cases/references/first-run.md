@@ -2,7 +2,7 @@
 
 Writing the cases is not the end of the job. The first honest run is where most of a new suite's value shows up — and where the most common mistakes get made, because a red report invites you to start fixing immediately.
 
-**Expect red** on the cases written for defects you have not fixed yet. The bar is not that every case fails — it is that every assertion has been **shown capable of failing**. See [Cases that legitimately pass on day one](#cases-that-legitimately-pass-on-day-one).
+**Expect red** on the cases written for defects you have not fixed yet. The bar is not that every case fails — it is that every case has been **seen failing on an agent that has the defect**. See [Cases that legitimately pass on day one](#cases-that-legitimately-pass-on-day-one).
 
 ## Table of Contents
 
@@ -102,14 +102,20 @@ That looks identical in a report to the worthless kind: both are green. The pass
 | --- | --- | --- |
 | An observed failure, already fixed | yes | **Regression guard.** Keep it. |
 | An observed failure, not yet fixed | no | The normal red-first case. |
+| An observed failure, not yet fixed | yes | **Not a guard.** The case doesn't reproduce the failure. See [elicitation.md](elicitation.md#the-two-rules-that-make-trace-sourcing-work). |
 | Imagination — never seen to fail | yes | **Suspect.** The assertion is unproven. |
 
-So the question is not *did this case fail?* but **has this assertion been shown capable of failing?** A regression guard clears that bar, because the failure was demonstrated before the fix.
+So the question is not *did this case fail?* but **has this case been seen failing on an agent that has the defect?** A regression guard clears that bar when the failure it encodes was seen on the agent before the fix.
+
+Two things look like that evidence and are not:
+
+- **The grader failing on an answer you wrote.** That tests the grader. It says nothing about whether the case ever leads the agent to that answer.
+- **The case failing on an agent that does nothing.** That rules out a [vacuous pass](grading.md#vacuous-passes). It doesn't show that the case catches *this* defect.
 
 Two ways to keep the evidence:
 
 - **Say so in the description** — that the case guards a fixed defect, and what the defect was. Without it, a later reader applying "interrogate every green" has no way to tell this case from an inert one.
-- **Where the fix is cheap to toggle, confirm the case fails without it.** Revert the fix locally, watch the case go red, restore. That converts "this passed on day one" into "this assertion is proven", and it takes a minute. Not always practical — but when it is, it is the strongest evidence a case can carry.
+- **Where the fix is cheap to toggle, confirm the case fails without it.** Revert the fix locally, watch the case go red, restore. That converts "this passed on day one" into "this case is proven", and it takes a minute. With no fix to revert, introduce the defect: remove the instruction the case checks, or let the gate approve everything. If the case stays green, it can't see that defect. Not always practical — but when it is, it is the strongest evidence a case can carry.
 
 The distinction matters most for the **prompt-contract** defect class, where cases are routinely written *after* the instruction they verify was added. Those are guards by construction, and a rule that treats every day-one green as suspect would retire all of them.
 
